@@ -1,126 +1,64 @@
-"use client";
-
-import { useState } from "react";
-import { supabase } from "@/lib/supabase";
-import { CREDIT_PACKAGES } from "@/lib/stripe";
-
 export default function PricingPage() {
-  const [loading, setLoading] = useState<string | null>(null);
-
-  const handlePurchase = async (packageId: string) => {
-    setLoading(packageId);
-
-    try {
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-
-      if (!session) {
-        window.location.href = "/login";
-        return;
-      }
-
-      const res = await fetch("/api/payment", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${session.access_token}`,
-        },
-        body: JSON.stringify({ packageId }),
-      });
-
-      const data = await res.json();
-
-      if (data.url) {
-        window.location.href = data.url;
-      } else {
-        alert(data.error || "Failed to create checkout");
-      }
-    } catch (err) {
-      alert("Something went wrong");
-    } finally {
-      setLoading(null);
-    }
-  };
-
   return (
     <div className="mx-auto max-w-7xl px-4 py-20 sm:px-6 lg:px-8">
       <div className="mb-16 text-center">
-        <h1 className="text-3xl font-bold sm:text-5xl">
-          Simple, Transparent Pricing
-        </h1>
+        <h1 className="text-3xl font-bold sm:text-5xl">完全免费</h1>
         <p className="mt-4 text-lg text-dark-200">
-          Pay only for what you use. No subscriptions, no hidden fees.
+          没有订阅，没有隐藏收费，没有信用卡。
         </p>
       </div>
 
-      {/* Credit Packages */}
-      <div className="mx-auto grid max-w-4xl gap-8 md:grid-cols-3">
-        {CREDIT_PACKAGES.map((pkg) => (
-          <div
-            key={pkg.id}
-            className={`card relative ${
-              pkg.popular
-                ? "border-primary-500 shadow-lg shadow-primary-500/10"
-                : ""
-            }`}
-          >
-            {pkg.popular && (
-              <div className="absolute -top-3 left-1/2 -translate-x-1/2">
-                <span className="rounded-full bg-primary-600 px-4 py-1 text-xs font-semibold text-white">
-                  Most Popular
-                </span>
-              </div>
-            )}
-
-            <div className="mb-6">
-              <h3 className="text-lg font-bold">{pkg.name}</h3>
-              <div className="mt-2">
-                <span className="text-4xl font-bold">{pkg.priceDisplay}</span>
-              </div>
-              <p className="mt-2 text-sm text-dark-200">{pkg.description}</p>
-            </div>
-
-            <button
-              onClick={() => handlePurchase(pkg.id)}
-              disabled={loading === pkg.id}
-              className={`w-full ${
-                pkg.popular ? "btn-primary" : "btn-secondary"
-              }`}
-            >
-              {loading === pkg.id ? "Loading..." : "Buy Credits"}
-            </button>
+      <div className="mx-auto max-w-lg">
+        <div className="card border-primary-500 text-center">
+          <h3 className="text-lg font-bold">免费版</h3>
+          <div className="mt-2">
+            <span className="text-5xl font-bold">$0</span>
           </div>
-        ))}
+          <p className="mt-2 text-sm text-dark-200">永久免费</p>
+
+          <ul className="mt-8 space-y-3 text-left text-sm">
+            {[
+              "每天 30 次图片生成",
+              "8 种风格预设",
+              "支持 img2img + txt2img",
+              "图片自动保存到云端",
+              "无需信用卡",
+            ].map((item) => (
+              <li key={item} className="flex items-center gap-2">
+                <svg className="h-5 w-5 text-green-400 flex-shrink-0" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 12.75l6 6 9-13.5" />
+                </svg>
+                {item}
+              </li>
+            ))}
+          </ul>
+
+          <a href="/register" className="btn-primary mt-8 w-full">
+            立即注册
+          </a>
+        </div>
       </div>
 
       {/* FAQ */}
       <div className="mx-auto mt-24 max-w-2xl">
-        <h2 className="mb-8 text-center text-2xl font-bold">
-          Frequently Asked Questions
-        </h2>
-
+        <h2 className="mb-8 text-center text-2xl font-bold">常见问题</h2>
         <div className="space-y-6">
           {[
             {
-              q: "How do credits work?",
-              a: "Each image generation costs credits depending on the model. SD3.5 Medium costs 4 credits, SD3.5 Large costs 6 credits. You can generate about 25 images with the Starter pack.",
+              q: "真的完全免费？",
+              a: "是的。我们使用 Cloudflare Workers AI 免费推理服务，每天有足够的额度供所有用户使用。没有隐藏收费。",
             },
             {
-              q: "Do credits expire?",
-              a: "No. Your credits never expire and roll over indefinitely.",
+              q: "每天 30 次够用吗？",
+              a: "对大多数用户来说足够了。额度每天 00:00 UTC 重置，不用白不用。",
             },
             {
-              q: "What payment methods do you accept?",
-              a: "We accept all major credit cards, Apple Pay, and Google Pay through Stripe.",
+              q: "图片会保存吗？",
+              a: "会。你的生成结果会自动上传到 Supabase Storage，随时可以在 Dashboard 查看和下载。",
             },
             {
-              q: "Can I get a refund?",
-              a: "Yes, unused credits can be refunded within 7 days of purchase. Contact support@pixelforge.ai.",
-            },
-            {
-              q: "Is there a free trial?",
-              a: "Yes! Every new account gets 10 free credits to try out the service. No credit card required.",
+              q: "支持哪些图片格式？",
+              a: "支持 PNG、JPG、WEBP，最大 10MB。",
             },
           ].map((item) => (
             <div key={item.q} className="card">

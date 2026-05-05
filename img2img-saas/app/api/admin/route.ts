@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSupabaseAdmin } from "@/lib/supabase";
 
-// Admin middleware — check if user email is in ADMIN_EMAILS env
 async function requireAdmin(request: NextRequest) {
   const authHeader = request.headers.get("Authorization");
   if (!authHeader?.startsWith("Bearer ")) {
@@ -20,7 +19,9 @@ async function requireAdmin(request: NextRequest) {
     throw new Error("Unauthorized");
   }
 
-  const adminEmails = (process.env.ADMIN_EMAILS || "").split(",").map((e) => e.trim());
+  const adminEmails = (process.env.ADMIN_EMAILS || "")
+    .split(",")
+    .map((e) => e.trim());
   if (!adminEmails.includes(user.email || "")) {
     throw new Error("Forbidden");
   }
@@ -36,27 +37,31 @@ export async function GET(request: NextRequest) {
     const action = searchParams.get("action");
 
     if (action === "stats") {
-      const [totalUsers, totalGenerations, totalRevenue, recentOrders] =
-        await Promise.all([
-          prisma.user.count(),
-          prisma.generation.count(),
-          prisma.order.aggregate({
-            where: { status: "completed" },
-            _sum: { amount: true },
-          }),
-          prisma.order.findMany({
-            where: { status: "completed" },
-            orderBy: { createdAt: "desc" },
-            take: 10,
-            include: { user: { select: { email: true } } },
-          }),
-        ]);
+      const today = new Date().toISOString().split("T")[0];
+
+      const [totalUsers, totalGenerations, todayUsage] = await Promise.all([
+        prisma.user.count(),
+        prisma.generation.count(),
+        prisma.dailyUsage.aggregate({
+          where: { date: today },
+          _sum: { count: true },
+        }),
+      ]);
+
+      const completedGenerations = await prisma.generation.count({
+        where: { status: "completed" },
+      });
+
+      const failedGenerations = await prisma.generation.count({
+        where: { status: "failed" },
+      });
 
       return NextResponse.json({
         totalUsers,
         totalGenerations,
-        totalRevenue: (totalRevenue._sum.amount || 0) / 100, // convert cents to dollars
-        recentOrders,
+        completedGenerations,
+        failedGenerations,
+        todayGenerations: todayUsage._sum.count || 0,
       });
     }
 
@@ -65,7 +70,7 @@ export async function GET(request: NextRequest) {
         orderBy: { createdAt: "desc" },
         take: 100,
         include: {
-          _count: { select: { generations: true, orders: true } },
+          _count: { select: { generations: true } },
         },
       });
       return NextResponse.json({ users });

@@ -32,7 +32,7 @@ export default function AdminPage() {
       ]);
 
       if (statsRes.status === 403 || usersRes.status === 403) {
-        setError("You don't have admin access");
+        setError("没有管理员权限");
         setLoading(false);
         return;
       }
@@ -68,65 +68,53 @@ export default function AdminPage() {
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-      <h1 className="mb-8 text-2xl font-bold">Admin Dashboard</h1>
+      <h1 className="mb-8 text-2xl font-bold">管理后台</h1>
 
-      {/* Stats */}
+      {/* 统计 */}
       <div className="mb-8 grid gap-4 sm:grid-cols-4">
         <div className="card">
-          <p className="text-sm text-dark-200">Total Users</p>
+          <p className="text-sm text-dark-200">总用户</p>
           <p className="mt-1 text-3xl font-bold">{stats?.totalUsers || 0}</p>
         </div>
         <div className="card">
-          <p className="text-sm text-dark-200">Generations</p>
-          <p className="mt-1 text-3xl font-bold">
-            {stats?.totalGenerations || 0}
-          </p>
+          <p className="text-sm text-dark-200">总生成</p>
+          <p className="mt-1 text-3xl font-bold">{stats?.totalGenerations || 0}</p>
         </div>
         <div className="card">
-          <p className="text-sm text-dark-200">Revenue</p>
-          <p className="mt-1 text-3xl font-bold text-green-400">
-            ${stats?.totalRevenue?.toFixed(2) || "0.00"}
-          </p>
+          <p className="text-sm text-dark-200">今日生成</p>
+          <p className="mt-1 text-3xl font-bold text-green-400">{stats?.todayGenerations || 0}</p>
         </div>
         <div className="card">
-          <p className="text-sm text-dark-200">Avg Revenue/User</p>
+          <p className="text-sm text-dark-200">成功率</p>
           <p className="mt-1 text-3xl font-bold">
-            $
-            {stats?.totalUsers
-              ? (stats.totalRevenue / stats.totalUsers).toFixed(2)
-              : "0.00"}
+            {stats?.totalGenerations
+              ? Math.round((stats.completedGenerations / stats.totalGenerations) * 100)
+              : 0}%
           </p>
         </div>
       </div>
 
-      {/* Users Table */}
+      {/* 用户列表 */}
       <div className="card overflow-hidden !p-0">
         <div className="border-b border-dark-400 px-6 py-4">
-          <h2 className="font-semibold">Users</h2>
+          <h2 className="font-semibold">用户</h2>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-dark-400 text-left text-dark-200">
-                <th className="px-6 py-3 font-medium">Email</th>
-                <th className="px-6 py-3 font-medium">Credits</th>
-                <th className="px-6 py-3 font-medium">Generations</th>
-                <th className="px-6 py-3 font-medium">Orders</th>
-                <th className="px-6 py-3 font-medium">Joined</th>
+                <th className="px-6 py-3 font-medium">邮箱</th>
+                <th className="px-6 py-3 font-medium">生成次数</th>
+                <th className="px-6 py-3 font-medium">注册时间</th>
               </tr>
             </thead>
             <tbody>
               {users.map((user) => (
-                <tr
-                  key={user.id}
-                  className="border-b border-dark-400/50 transition-colors hover:bg-dark-700"
-                >
+                <tr key={user.id} className="border-b border-dark-400/50 transition-colors hover:bg-dark-700">
                   <td className="px-6 py-3">{user.email}</td>
-                  <td className="px-6 py-3 font-mono">{user.credits}</td>
                   <td className="px-6 py-3">{user._count.generations}</td>
-                  <td className="px-6 py-3">{user._count.orders}</td>
                   <td className="px-6 py-3 text-dark-200">
-                    {new Date(user.createdAt).toLocaleDateString()}
+                    {new Date(user.createdAt).toLocaleDateString("zh-CN")}
                   </td>
                 </tr>
               ))}

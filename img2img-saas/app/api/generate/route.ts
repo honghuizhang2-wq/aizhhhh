@@ -1,16 +1,22 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAuth } from "@/lib/auth";
+import { requireAuth, getTodayUsage, recordUsage, hasQuota, DAILY_FREE_LIMIT } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { generateImg2Img, AVAILABLE_MODELS } from "@/lib/stability";
+import { generateImg2Img, AVAILABLE_MODELS } from "@/lib/cloudflare-ai";
+import { uploadImage } from "@/lib/storage";
 
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
     const action = searchParams.get("action");
 
-    if (action === "credits") {
+    if (action === "quota") {
       const user = await requireAuth(request);
-      return NextResponse.json({ credits: user.credits });
+      const used = await getTodayUsage(user.id);
+      return NextResponse.json({
+        used,
+        limit: DAILY_FREE_LIMIT,
+        remaining: DAILY_FREE_LIMIT - used,
+      });
     }
 
     if (action === "history") {
@@ -39,58 +45,73 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const user = await requireAuth(request);
-    const body = await request.json();
 
+    // 检查每日额度
+    const canGenerate = await hasQuota(user.id);
+    if (!canGenerate) {
+      const used = await getTodayUsage(user.id);
+      return NextResponse.json(
+        {
+          error: "今日免费额度已用完",
+          used,
+          limit: DAILY_FREE_LIMIT,
+          resetTime: "明天 00:00 重置",
+        },
+        { status: 429 }
+      );
+    }
+
+    const body = await request.json();
     const {
       image,
       prompt = "",
       strength = 0.7,
-      model = "sd3.5-medium",
+      model = "img2img",
     } = body;
 
     if (!image) {
       return NextResponse.json(
-        { error: "Image is required" },
+        { error: "请上传图片" },
         { status: 400 }
       );
     }
 
-    // Check model cost
-    const modelInfo = AVAILABLE_MODELS.find((m) => m.id === model);
-    const cost = modelInfo?.costPerImage || 6;
-
-    // Check credits
-    if (user.credits < cost) {
+    // 校验图片大小（base64 约 10MB）
+    if (image.length > 14_000_000) {
+      // base64 编码后约比原始大 33%
       return NextResponse.json(
-        {
-          error: "Insufficient credits",
-          required: cost,
-          available: user.credits,
-        },
-        { status: 402 }
+        { error: "图片大小不能超过 10MB" },
+        { status: 400 }
       );
     }
 
-    // Create generation record
+    const modelInfo = AVAILABLE_MODELS.find((m) => m.id === model);
+
+    // 创建生成记录
     const generation = await prisma.generation.create({
       data: {
         userId: user.id,
         model,
         prompt,
         strength,
-        inputUrl: image.substring(0, 200) + "...", // store truncated for DB
-        cost,
+        inputUrl: "pending", // 稍后更新为 Storage URL
+        cost: 1,
         status: "processing",
       },
     });
 
-    // Deduct credits
-    await prisma.user.update({
-      where: { id: user.id },
-      data: { credits: { decrement: cost } },
-    });
+    // 记录今日使用
+    await recordUsage(user.id);
 
-    // Call Stability AI
+    // 上传原图到 Supabase Storage
+    let inputStorageUrl: string;
+    try {
+      inputStorageUrl = await uploadImage(image, user.id);
+    } catch (e) {
+      inputStorageUrl = image.substring(0, 200); // 降级：存截断的 base64
+    }
+
+    // 调用 Cloudflare AI 生成图片
     const result = await generateImg2Img({
       imageUrl: image,
       prompt,
@@ -98,45 +119,54 @@ export async function POST(request: NextRequest) {
       model,
     });
 
-    // Update generation record
     if (result.status === "completed" && result.outputUrl) {
+      // 上传结果图到 Storage
+      let outputStorageUrl: string;
+      try {
+        outputStorageUrl = await uploadImage(result.outputUrl, user.id);
+      } catch {
+        outputStorageUrl = result.outputUrl; // 降级：返回 base64
+      }
+
       await prisma.generation.update({
         where: { id: generation.id },
         data: {
           status: "completed",
-          outputUrl: result.outputUrl.substring(0, 200) + "...",
-          externalId: result.id,
+          inputUrl: inputStorageUrl,
+          outputUrl: outputStorageUrl,
         },
       });
 
-      // Get updated credits
-      const updatedUser = await prisma.user.findUnique({
-        where: { id: user.id },
-      });
+      const used = await getTodayUsage(user.id);
 
       return NextResponse.json({
         success: true,
-        outputUrl: result.outputUrl,
+        outputUrl: outputStorageUrl,
         generationId: generation.id,
-        remainingCredits: updatedUser?.credits || 0,
+        used,
+        limit: DAILY_FREE_LIMIT,
+        remaining: DAILY_FREE_LIMIT - used,
       });
     } else {
-      // Failed — refund credits
+      // 失败 — 回退使用次数
       await prisma.generation.update({
         where: { id: generation.id },
         data: {
           status: "failed",
           error: result.error,
+          inputUrl: inputStorageUrl,
         },
       });
 
-      await prisma.user.update({
-        where: { id: user.id },
-        data: { credits: { increment: cost } },
-      });
+      // 回退今日使用次数
+      const today = new Date().toISOString().split("T")[0];
+      await prisma.dailyUsage.update({
+        where: { userId_date: { userId: user.id, date: today } },
+        data: { count: { decrement: 1 } },
+      }).catch(() => {}); // 忽略不存在的记录
 
       return NextResponse.json(
-        { error: result.error || "Generation failed" },
+        { error: result.error || "生成失败，请重试" },
         { status: 500 }
       );
     }

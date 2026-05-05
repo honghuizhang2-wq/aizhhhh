@@ -16,7 +16,7 @@ export default function RegisterPage() {
     setError("");
 
     if (password.length < 6) {
-      setError("Password must be at least 6 characters");
+      setError("密码至少 6 个字符");
       setLoading(false);
       return;
     }
@@ -32,7 +32,7 @@ export default function RegisterPage() {
     if (error) {
       setError(error.message);
     } else if (data.user?.identities?.length === 0) {
-      setError("An account with this email already exists");
+      setError("该邮箱已注册");
     } else {
       setSuccess(true);
     }
@@ -44,14 +44,13 @@ export default function RegisterPage() {
       <div className="flex min-h-[80vh] items-center justify-center px-4">
         <div className="card w-full max-w-md text-center">
           <div className="mb-4 text-5xl">✉️</div>
-          <h1 className="text-2xl font-bold">Check Your Email</h1>
+          <h1 className="text-2xl font-bold">查看邮箱</h1>
           <p className="mt-4 text-dark-200">
-            We sent a confirmation link to{" "}
-            <span className="font-medium text-white">{email}</span>.
-            Click the link to activate your account and get 10 free credits!
+            我们向 <span className="font-medium text-white">{email}</span> 发送了确认链接。<br/>
+            点击链接激活账户，即可享受每天 30 次免费额度！
           </p>
           <a href="/login" className="btn-primary mt-8 inline-flex">
-            Go to Sign In
+            去登录
           </a>
         </div>
       </div>
@@ -62,17 +61,15 @@ export default function RegisterPage() {
     <div className="flex min-h-[80vh] items-center justify-center px-4">
       <div className="card w-full max-w-md">
         <div className="mb-8 text-center">
-          <h1 className="text-2xl font-bold">Create Your Account</h1>
+          <h1 className="text-2xl font-bold">创建账户</h1>
           <p className="mt-2 text-sm text-dark-200">
-            Get 10 free credits to start creating
+            每天 30 次免费额度，永久有效
           </p>
         </div>
 
         <form onSubmit={handleRegister} className="space-y-4">
           <div>
-            <label className="mb-1.5 block text-sm font-medium text-dark-100">
-              Email
-            </label>
+            <label className="mb-1.5 block text-sm font-medium text-dark-100">邮箱</label>
             <input
               type="email"
               value={email}
@@ -84,14 +81,12 @@ export default function RegisterPage() {
           </div>
 
           <div>
-            <label className="mb-1.5 block text-sm font-medium text-dark-100">
-              Password
-            </label>
+            <label className="mb-1.5 block text-sm font-medium text-dark-100">密码</label>
             <input
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="At least 6 characters"
+              placeholder="至少 6 个字符"
               className="input"
               required
               minLength={6}
@@ -104,22 +99,15 @@ export default function RegisterPage() {
             </div>
           )}
 
-          <button
-            type="submit"
-            disabled={loading}
-            className="btn-primary w-full"
-          >
-            {loading ? "Creating account..." : "Create Account"}
+          <button type="submit" disabled={loading} className="btn-primary w-full">
+            {loading ? "创建中..." : "免费注册"}
           </button>
         </form>
 
         <p className="mt-6 text-center text-sm text-dark-200">
-          Already have an account?{" "}
-          <a
-            href="/login"
-            className="font-medium text-primary-400 hover:text-primary-300"
-          >
-            Sign in
+          已有账户？{" "}
+          <a href="/login" className="font-medium text-primary-400 hover:text-primary-300">
+            登录
           </a>
         </p>
       </div>

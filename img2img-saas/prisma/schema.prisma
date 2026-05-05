@@ -10,46 +10,46 @@ datasource db {
 model User {
   id        String   @id @default(uuid())
   email     String   @unique
-  credits   Int      @default(0)
+  credits   Int      @default(30)     // 每日免费额度 30 次
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  orders      Order[]
   generations Generation[]
-}
-
-model Order {
-  id          String   @id @default(uuid())
-  userId      String
-  amount      Int      // cents
-  credits     Int      // credits granted
-  stripeId    String?  @unique
-  status      String   @default("pending") // pending, completed, failed, refunded
-  createdAt   DateTime @default(now())
-
-  user User @relation(fields: [userId], references: [id])
+  dailyUsage  DailyUsage[]
 }
 
 model Generation {
   id          String   @id @default(uuid())
   userId      String
-  provider    String   @default("stability")
-  model       String   @default("sd3.5-medium")
+  provider    String   @default("cloudflare")
+  model       String   @default("img2img")
   prompt      String?
   strength    Float    @default(0.7)
   inputUrl    String
   outputUrl   String?
   status      String   @default("pending") // pending, processing, completed, failed
-  cost        Int      @default(0) // credits consumed
+  cost        Int      @default(1)
   error       String?
-  externalId  String?  // provider task ID
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
   user User @relation(fields: [userId], references: [id])
 }
 
+model DailyUsage {
+  id        String   @id @default(uuid())
+  userId    String
+  date      String   // YYYY-MM-DD 格式
+  count     Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@unique([userId, date])
+}
+
 model SiteConfig {
-  id    String @id @default("singleton")
-  data  Json   @default("{}")
+  id   String @id @default("singleton")
+  data Json   @default("{}")
 }

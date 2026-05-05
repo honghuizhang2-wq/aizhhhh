@@ -10,13 +10,12 @@ interface Generation {
   status: string;
   model: string;
   prompt: string | null;
-  cost: number;
   createdAt: string;
 }
 
 export default function DashboardPage() {
   const [user, setUser] = useState<any>(null);
-  const [credits, setCredits] = useState<number | null>(null);
+  const [quota, setQuota] = useState<{ used: number; limit: number; remaining: number } | null>(null);
   const [generations, setGenerations] = useState<Generation[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -38,14 +37,14 @@ export default function DashboardPage() {
 
     const headers = { Authorization: `Bearer ${session.access_token}` };
 
-    const [creditsRes, historyRes] = await Promise.all([
-      fetch("/api/generate?action=credits", { headers }),
+    const [quotaRes, historyRes] = await Promise.all([
+      fetch("/api/generate?action=quota", { headers }),
       fetch("/api/generate?action=history", { headers }),
     ]);
 
-    if (creditsRes.ok) {
-      const data = await creditsRes.json();
-      setCredits(data.credits);
+    if (quotaRes.ok) {
+      const data = await quotaRes.json();
+      setQuota(data);
     }
 
     if (historyRes.ok) {
@@ -77,50 +76,46 @@ export default function DashboardPage() {
           <p className="text-sm text-dark-200">{user?.email}</p>
         </div>
         <button onClick={handleLogout} className="btn-ghost text-sm">
-          Sign Out
+          退出登录
         </button>
       </div>
 
-      {/* Stats */}
+      {/* 统计 */}
       <div className="mb-8 grid gap-4 sm:grid-cols-3">
         <div className="card">
-          <p className="text-sm text-dark-200">Credits</p>
-          <p className="mt-1 text-3xl font-bold text-primary-400">
-            {credits ?? 0}
+          <p className="text-sm text-dark-200">今日剩余</p>
+          <p className="mt-1 text-3xl font-bold text-green-400">
+            {quota?.remaining ?? "—"}
           </p>
+          <p className="text-xs text-dark-300">每天 {quota?.limit ?? 30} 次免费额度</p>
         </div>
         <div className="card">
-          <p className="text-sm text-dark-200">Total Generated</p>
+          <p className="text-sm text-dark-200">今日已用</p>
+          <p className="mt-1 text-3xl font-bold">{quota?.used ?? 0}</p>
+        </div>
+        <div className="card">
+          <p className="text-sm text-dark-200">历史生成</p>
           <p className="mt-1 text-3xl font-bold">{generations.length}</p>
         </div>
-        <div className="card">
-          <p className="text-sm text-dark-200">Credits Used</p>
-          <p className="mt-1 text-3xl font-bold">
-            {generations.reduce((sum, g) => sum + g.cost, 0)}
-          </p>
-        </div>
       </div>
 
-      {/* Quick Actions */}
-      <div className="mb-8 flex gap-4">
+      {/* 快捷操作 */}
+      <div className="mb-8">
         <a href="/studio" className="btn-primary">
-          New Generation
-        </a>
-        <a href="/pricing" className="btn-secondary">
-          Buy Credits
+          开始创作
         </a>
       </div>
 
-      {/* History */}
+      {/* 历史记录 */}
       <div>
-        <h2 className="mb-4 text-lg font-semibold">Generation History</h2>
+        <h2 className="mb-4 text-lg font-semibold">生成历史</h2>
 
         {generations.length === 0 ? (
           <div className="card text-center py-12">
             <p className="text-dark-200">
-              No generations yet.{" "}
+              还没有生成记录。{" "}
               <a href="/studio" className="text-primary-400 hover:underline">
-                Create your first one!
+                去创作第一张！
               </a>
             </p>
           </div>
@@ -129,7 +124,7 @@ export default function DashboardPage() {
             {generations.map((gen) => (
               <div key={gen.id} className="card group overflow-hidden !p-0">
                 <div className="relative aspect-square">
-                  {gen.outputUrl ? (
+                  {gen.outputUrl && gen.status === "completed" ? (
                     <img
                       src={gen.outputUrl}
                       alt="Generated"
@@ -138,17 +133,15 @@ export default function DashboardPage() {
                   ) : (
                     <div className="flex h-full items-center justify-center bg-dark-700">
                       <span className="text-sm text-dark-300">
-                        {gen.status === "failed" ? "Failed" : "Processing..."}
+                        {gen.status === "failed" ? "失败" : "处理中..."}
                       </span>
                     </div>
                   )}
                   <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/80 to-transparent p-3">
                     <div className="flex items-center justify-between">
+                      <span className="text-xs text-dark-100">{gen.model}</span>
                       <span className="text-xs text-dark-100">
-                        {gen.model}
-                      </span>
-                      <span className="text-xs text-dark-100">
-                        {gen.cost} credits
+                        {new Date(gen.createdAt).toLocaleDateString("zh-CN")}
                       </span>
                     </div>
                     {gen.prompt && (
