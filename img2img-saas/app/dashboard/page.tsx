@@ -14,13 +14,23 @@ interface Generation {
 }
 
 export default function DashboardPage() {
-  const [user, setUser] = useState<any>(null);
+  const [user, setUser] = useState<{ id: string; email: string } | null>(null);
   const [quota, setQuota] = useState<{ used: number; limit: number; remaining: number } | null>(null);
   const [generations, setGenerations] = useState<Generation[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(
+      (_event, session) => {
+        if (!session) {
+          window.location.href = "/login";
+        }
+      }
+    );
+
     loadData();
+
+    return () => subscription.unsubscribe();
   }, []);
 
   async function loadData() {
@@ -33,22 +43,22 @@ export default function DashboardPage() {
       return;
     }
 
-    setUser(session.user);
+    setUser({ id: session.user.id, email: session.user.email || "" });
 
     const headers = { Authorization: `Bearer ${session.access_token}` };
 
-    const [quotaRes, historyRes] = await Promise.all([
+    const [quotaRes, historyRes] = await Promise.allSettled([
       fetch("/api/generate?action=quota", { headers }),
       fetch("/api/generate?action=history", { headers }),
     ]);
 
-    if (quotaRes.ok) {
-      const data = await quotaRes.json();
+    if (quotaRes.status === "fulfilled" && quotaRes.value.ok) {
+      const data = await quotaRes.value.json();
       setQuota(data);
     }
 
-    if (historyRes.ok) {
-      const data = await historyRes.json();
+    if (historyRes.status === "fulfilled" && historyRes.value.ok) {
+      const data = await historyRes.value.json();
       setGenerations(data.generations);
     }
 

@@ -15,25 +15,50 @@ export default function StudioPage() {
   const [result, setResult] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [quota, setQuota] = useState<{ used: number; limit: number; remaining: number } | null>(null);
+  const [authChecked, setAuthChecked] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [dragOver, setDragOver] = useState(false);
 
   useEffect(() => {
-    loadQuota();
+    // 检查登录状态
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(
+      (_event, session) => {
+        if (!session) {
+          window.location.href = "/login";
+        } else {
+          setAuthChecked(true);
+          loadQuota(session.access_token);
+        }
+      }
+    );
+
+    // 初始检查
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      if (!session) {
+        window.location.href = "/login";
+      } else {
+        setAuthChecked(true);
+        loadQuota(session.access_token);
+      }
+    });
+
+    return () => subscription.unsubscribe();
   }, []);
 
-  async function loadQuota() {
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
-    if (!session) return;
+  async function loadQuota(token?: string) {
+    try {
+      const accessToken = token || (await supabase.auth.getSession()).data.session?.access_token;
+      if (!accessToken) return;
 
-    const res = await fetch("/api/generate?action=quota", {
-      headers: { Authorization: `Bearer ${session.access_token}` },
-    });
-    if (res.ok) {
-      const data = await res.json();
-      setQuota(data);
+      const res = await fetch("/api/generate?action=quota", {
+        headers: { Authorization: `Bearer ${accessToken}` },
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setQuota(data);
+      }
+    } catch {
+      // 额度加载失败不影响主功能，静默处理
     }
   }
 
@@ -138,6 +163,15 @@ export default function StudioPage() {
   const selectedModelInfo = AVAILABLE_MODELS.find(
     (m) => m.id === selectedModel
   );
+
+  // 等待认证检查完成
+  if (!authChecked) {
+    return (
+      <div className="flex min-h-[60vh] items-center justify-center">
+        <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary-500 border-t-transparent" />
+      </div>
+    );
+  }
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">

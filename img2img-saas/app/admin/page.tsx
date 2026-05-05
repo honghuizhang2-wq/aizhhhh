@@ -10,7 +10,17 @@ export default function AdminPage() {
   const [error, setError] = useState("");
 
   useEffect(() => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(
+      (_event, session) => {
+        if (!session) {
+          window.location.href = "/login";
+        }
+      }
+    );
+
     loadData();
+
+    return () => subscription.unsubscribe();
   }, []);
 
   async function loadData() {

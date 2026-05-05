@@ -100,7 +100,8 @@ export async function POST(request: NextRequest) {
       },
     });
 
-    // 记录今日使用
+    // 记录今日使用（提前记录，失败时回退）
+    const today = new Date().toISOString().split("T")[0];
     await recordUsage(user.id);
 
     // 上传原图到 Supabase Storage
@@ -158,12 +159,20 @@ export async function POST(request: NextRequest) {
         },
       });
 
-      // 回退今日使用次数
-      const today = new Date().toISOString().split("T")[0];
-      await prisma.dailyUsage.update({
-        where: { userId_date: { userId: user.id, date: today } },
-        data: { count: { decrement: 1 } },
-      }).catch(() => {}); // 忽略不存在的记录
+      // 回退今日使用次数（确保记录存在才递减）
+      try {
+        const existing = await prisma.dailyUsage.findUnique({
+          where: { userId_date: { userId: user.id, date: today } },
+        });
+        if (existing && existing.count > 0) {
+          await prisma.dailyUsage.update({
+            where: { userId_date: { userId: user.id, date: today } },
+            data: { count: { decrement: 1 } },
+          });
+        }
+      } catch (rollbackErr) {
+        console.error("Failed to rollback daily usage:", rollbackErr);
+      }
 
       return NextResponse.json(
         { error: result.error || "生成失败，请重试" },
